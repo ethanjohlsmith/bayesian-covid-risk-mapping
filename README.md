@@ -5,7 +5,7 @@
 BCom (Hons) Mathematical Statistics research project · University of Pretoria · 2024
 **Ethan-Jöhl Smith**. Supervised by Prof J.T. Ferreira, Prof A. Bekker and Dr A. Otto.
 
-![Clusters of COVID-19 risk in Minnesota: raw counts vs standardised incidence ratio](docs/figures/lisa_compare.png)
+![Local clusters of COVID-19 risk across Minnesota counties, 2020](docs/figures/lisa_clusters.png)
 
 ## In one paragraph
 

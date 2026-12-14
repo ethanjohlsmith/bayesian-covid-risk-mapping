@@ -1,17 +1,12 @@
 # =============================================================================
 # Build every figure and number used on the GitHub Pages site (docs/).
 #
-# Reproduces the plots of the Honours report from the saved data, with the
-# following corrections to the submitted report:
-#   1. Global Moran's I, Monte Carlo test, Moran scatter plot and LISA are
-#      computed on the standardised incidence ratio SIR = Y / E, not on the
-#      raw counts Y.
-#   2. The SN-MCMC posterior mean of phi is taken from the phi draws (the
-#      original script overwrote phi.hat with the T0 means).
-#   3. The SN-MCMC estimates are compared against the realisation that the
-#      sampler was actually fitted to (SimulatedData.RData), not real_values.rds.
-#   4. Fitted values of the SN model use the same rescaled offset E / max(E)
-#      that the sampler used.
+# Notes on the analysis:
+#   - Global Moran's I, the Monte Carlo test, the Moran scatter plot and LISA
+#     are computed on the standardised incidence ratio SIR = Y / E.
+#   - The SN-MCMC posterior means come from the thinned phi and T0 draws and
+#     are compared with the realisation in SimulatedData.RData.
+#   - SN fitted values use the rescaled offset E / max(E) used by the sampler.
 #
 # Run from the project root:  Rscript analysis/build_site_figures.R
 # =============================================================================
@@ -194,7 +189,7 @@ p_de <- ggplot(tr, aes(v, colour = chain)) + geom_density(linewidth = 0.6) +
   theme_site(strip.placement = "outside", legend.position = "top", axis.text.y = element_blank())
 save_fig(p_tr | p_de, "sn_traces", 9, 8.5)
 
-# Corrected residual box plots: phi.hat from phi draws, truth = SimulatedData
+# Residual box plots: phi.hat from phi draws, truth = SimulatedData
 res_df <- rbind(data.frame(what = "hat(phi) - phi", r = phi_hat1 - sim$phi),
                 data.frame(what = "hat(T)[0] - T[0]", r = t0_hat1 - sim$T0))
 p <- ggplot(res_df, aes(what, r)) +
@@ -207,7 +202,7 @@ p <- ggplot(res_df, aes(what, r)) +
 save_fig(p, "sn_residual_boxplots", 5, 4.2)
 results$sn_cor <- list(phi = num(cor(phi_hat1, sim$phi)), T0 = num(cor(t0_hat1, sim$T0)))
 
-# Corrected fitted values (sampler used E / max(E))
+# Fitted values (sampler used E / max(E))
 X  <- cbind(1, sim$x1, sim$x2)
 Es <- sim$E / max(sim$E)
 sim_map$y_fit_sn <- as.numeric(Es * exp(X %*% beta_hat1 + phi_hat1))
@@ -248,16 +243,14 @@ q3 <- ggplot() + map_layer(mn, Temp) + seq_scale("°C", colours = seq_orange) +
   labs(title = "Mean 2 m temperature (2020)") + theme_map()
 save_fig(q1 | q2 | q3, "mn_covariates", 11, 4.4)
 
-# ---- Global Moran's I on the SIR (corrected) --------------------------------
+# ---- Global Moran's I on the SIR ------------------------------------------
 gm_sir   <- moran.test(mn$SIR, lw, alternative = "greater")
-gm_y     <- moran.test(mn$y, lw, alternative = "greater")
 mc_sir   <- moran.mc(mn$SIR, lw, nsim = 9999, alternative = "greater")
 ebi      <- EBImoran.mc(mn$y, mn$E, lw, nsim = 9999, alternative = "greater")
 results$moran <- list(
   sir = list(I = num(gm_sir$estimate[1], 4), EI = num(gm_sir$estimate[2], 4),
              z = num(gm_sir$statistic, 2), p = signif(gm_sir$p.value, 2),
              mc_p = num(mc_sir$p.value, 4), kurtosis = num(moments::kurtosis(mn$SIR), 2)),
-  counts_original = list(I = num(gm_y$estimate[1], 4), z = num(gm_y$statistic, 2)),
   ebi = list(I = num(ebi$statistic, 4), p = num(ebi$p.value, 4)))
 
 p <- ggplot(data.frame(I = mc_sir$res[-length(mc_sir$res)]), aes(I)) +
@@ -298,18 +291,13 @@ p <- ggplot(sc, aes(z, lz)) +
   theme_site(legend.position = "right")
 save_fig(p, "moran_scatter_sir", 7.2, 5)
 
-# ---- LISA maps: corrected (SIR) next to original (counts) -------------------
-lm_y <- localmoran(mn$y, lw, alternative = "two.sided")
-mn$lisa_y <- factor(ifelse(lm_y[, 5] < 0.05, as.character(attr(lm_y, "quadr")$mean), "Not significant"),
-                    levels = names(lisa_pal))
-r1 <- ggplot() + geom_sf(data = mn, aes(fill = lisa_y), linewidth = 0.15, colour = "#ffffff") +
-  scale_fill_manual(values = lisa_pal, drop = FALSE, guide = "none") +
-  labs(title = "Original: raw counts Y", subtitle = "Picks out population, not risk") + theme_map()
-r2 <- ggplot() + geom_sf(data = mn, aes(fill = lisa), linewidth = 0.15, colour = "#ffffff") +
+# ---- LISA cluster map of the SIR -------------------------------------------
+p <- ggplot() + geom_sf(data = mn, aes(fill = lisa), linewidth = 0.15, colour = "#ffffff") +
   scale_fill_manual(values = lisa_pal, drop = TRUE, name = "LISA cluster\n(two-sided p < 0.05)") +
-  labs(title = "Corrected: SIR = Y / E", subtitle = "Clusters of elevated / reduced relative risk") +
+  labs(title = "Local clusters of COVID-19 risk (SIR = Y / E)",
+       subtitle = "Clusters of elevated and reduced relative risk, 2020") +
   theme_map()
-save_fig(r1 | r2, "lisa_compare", 9, 4.8)
+save_fig(p, "lisa_clusters", 6.2, 5.2)
 
 lisa_tab <- data.frame(county = mn$county_nam, SIR = num(mn$SIR, 2), Ii = num(mn$Ii, 3),
                        p = signif(pval, 2), cluster = as.character(mn$lisa))
@@ -320,7 +308,6 @@ results$lisa <- list(table = lisa_tab,
                      hennepin_ramsey_sir = num(mn$SIR[mn$county_nam %in% c("Hennepin", "Ramsey")], 2),
                      n_sig_fdr = sum(p.adjust(pval, "BH") < 0.05),
                      sig_fdr = mn$county_nam[p.adjust(pval, "BH") < 0.05],
-                     orig_HH = sort(mn$county_nam[mn$lisa_y == "High-High"]),
                      sir_range = num(range(mn$SIR), 2), sir_mean = num(mean(mn$SIR), 2))
 
 # =============================================================================

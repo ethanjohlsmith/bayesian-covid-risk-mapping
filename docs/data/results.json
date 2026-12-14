@@ -92,10 +92,6 @@
       "mc_p": 0.0001,
       "kurtosis": 6.94
     },
-    "counts_original": {
-      "I": 0.4301,
-      "z": 8.59
-    },
     "ebi": {
       "I": 0.3741,
       "p": 0.0001
@@ -232,7 +228,6 @@
     "hennepin_ramsey_sir": [1.15, 1.13],
     "n_sig_fdr": 3,
     "sig_fdr": ["Jackson", "Murray", "Rock"],
-    "orig_HH": ["Anoka", "Carver", "Dakota", "Hennepin", "Ramsey", "Scott", "Sherburne", "Washington", "Wright"],
     "sir_range": [0.32, 2.66],
     "sir_mean": 1.28
   },
