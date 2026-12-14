@@ -38,7 +38,7 @@ set.seed(20452277)
 
 # ---- Visual system ----------------------------------------------------------
 ink   <- "#191919"; ink2 <- "#666666"; grid_col <- "#e6e6e6"; surface <- "#ffffff"
-blue  <- "#257de0"; orange <- "#f47230"
+blue  <- "#257de0"; orange <- "#f47230"; hist_gray <- "#8c9099"
 seq_blue <- c("#e3effd", "#9dc8f7", "#519ced", "#2370cd", "#0e3d7e")
 seq_violet <- c("#efeafc", "#c4b6f4", "#9887ef", "#6a4ce2", "#3d2391")   # SVI
 seq_orange <- c("#fef0e6", "#fbc29f", "#f4955e", "#e2621f", "#9c3d0c")   # temperature
@@ -126,13 +126,13 @@ pa <- ggplot() + map_layer(sim_map, y_fit) +
   seq_scale("Fitted\ncases", trans = "log10", labels = label_comma()) +
   labs(title = "Fitted counts") + theme_map()
 pb <- ggplot(sim_map, aes(y_res)) +
-  geom_histogram(binwidth = 1, fill = blue, colour = surface, linewidth = 0.5) +
+  geom_histogram(binwidth = 1, fill = hist_gray, colour = surface, linewidth = 0.5) +
   labs(title = "Count residuals", x = expression(hat(Y) - Y), y = "Counties") + theme_site()
 lim <- max(abs(sim_map$phi_res))
 pc <- ggplot() + map_layer(sim_map, phi_res) + div_scale(expression(hat(phi) - phi), lim) +
   labs(title = "Random-effect residuals") + theme_map()
 pd <- ggplot(sim_map, aes(phi_res)) +
-  geom_histogram(bins = 12, fill = blue, colour = surface, linewidth = 0.5) +
+  geom_histogram(bins = 12, fill = hist_gray, colour = surface, linewidth = 0.5) +
   labs(title = "Random-effect residuals", x = expression(hat(phi) - phi), y = "Counties") + theme_site()
 save_fig((pa | pb) / (pc | pd), "sim_bym2_fit", 8, 7.4)
 
