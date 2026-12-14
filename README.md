@@ -7,7 +7,7 @@ BCom (Hons) Mathematical Statistics research project Â· University of Pretoria Â
 
 ![Local clusters of COVID-19 risk across Minnesota counties, 2020](docs/figures/lisa_clusters.png)
 
-## In one paragraph
+## Summary
 
 I built Bayesian spatial models to find where COVID-19 infection risk was unusually high or low across Minnesota's 87 counties in 2020, and to measure how social vulnerability, political alignment and temperature related to that risk. I compared an established model (BYM2, fitted with INLA) against a more flexible skew-normal model. I implemented the skew-normal model from scratch as a custom MCMC sampler.
 
