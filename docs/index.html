@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bayesian Disease Mapping of COVID-19 in Minnesota · Ethan-Jöhl Smith</title>
+<meta name="description" content="Abridged BCom(Hons) Mathematical Statistics research report: spatial GLMMs with BYM2 and multivariate skew-normal random effects, applied to county-level COVID-19 incidence in Minnesota (2020).">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"
+  onload="renderMathInElement(document.body,{delimiters:[{left:'$$',right:'$$',display:true},{left:'\\(',right:'\\)',display:false}]})"></script>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="hero">
+  <div class="wrap">
+    <p class="eyebrow">BCom (Hons) Mathematical Statistics · University of Pretoria · 2024</p>
+    <h1>Bayesian Disease Mapping of COVID-19 in Minnesota</h1>
+    <p class="subtitle">Spatial Poisson models with BYM2 and skew-normal random effects, used to map where 2020 infection risk clustered across Minnesota’s 87 counties</p>
+    <p class="byline"><strong>Ethan-Jöhl Smith</strong> · Supervisors: J.T. Ferreira, A. Bekker, A. Otto · Department of Statistics</p>
+    <p class="note-abridged">An abridged, web version of my WST795 research report. Every figure on this page is regenerated from the saved simulation output and data.</p>
+  </div>
+</header>
+
+<nav class="toc" aria-label="Contents">
+  <div class="wrap">
+    <a href="#summary">Summary</a>
+    <a href="#model">Model</a>
+    <a href="#simulation">Simulation</a>
+    <a href="#esda">Spatial analysis</a>
+    <a href="#bym2">BYM2 results</a>
+    <a href="#conclusions">Conclusions</a>
+  </div>
+</nav>
+
+<main class="wrap">
+
+<!-- ======================================================= SUMMARY -->
+<section id="summary">
+  <h2>Summary</h2>
+  <p>Disease mapping compares the observed and expected number of cases across regions to estimate relative risk and find where it clusters. I set up a Bayesian spatial <em>generalised linear mixed model</em> (GLMM) for Poisson counts and compared two priors for the area-level random effects:</p>
+  <ul>
+    <li>the reparameterised Besag–York–Mollié model (<strong>BYM2</strong>), fitted with INLA, and</li>
+    <li>a <strong>multivariate skew-normal</strong> (SN) distribution (Sahu et al., 2003), fitted with a custom Gibbs / Metropolis–Hastings sampler whose full conditionals I derived.</li>
+  </ul>
+
+  <div class="cards">
+    <div class="card">
+      <div class="card-num">0.375</div>
+      <div class="card-lab">Global Moran's I of the SIR<br><span>p &lt; 0.0001 (9,999 permutations)</span></div>
+    </div>
+    <div class="card">
+      <div class="card-num">+7.1%</div>
+      <div class="card-lab">Relative risk per 1 SD of social vulnerability<br><span>95% CrI 2.9–11.3%</span></div>
+    </div>
+    <div class="card">
+      <div class="card-num">0.83</div>
+      <div class="card-lab">BYM2 mixing parameter \(\phi_{\text{mix}}\)<br><span>most of the residual variation is spatially structured</span></div>
+    </div>
+  </div>
+
+  <ul class="findings">
+    <li><strong>Simulation.</strong> BYM2 with INLA recovered the true fixed effects in seconds. The SN sampler mixed but converged to the wrong place: it overestimated every \(\beta\) and did not recover the random effects. Getting the SN model to run at all needed highly informative priors, so it was not used on real data.</li>
+    <li><strong>Spatial structure.</strong> County SIRs are clearly spatially autocorrelated. Local Moran's I finds a <strong>high-risk cluster in south-west and west-central Minnesota</strong> (Nobles, Rock, Murray, Pipestone, Stearns, …) and a <strong>low-risk cluster in the north-east</strong> (St. Louis, Lake, Koochiching, Itasca, Beltrami). The Twin Cities are <em>not</em> a high-risk cluster once population is accounted for.</li>
+    <li><strong>Covariates.</strong> Social vulnerability is clearly associated with higher infection risk. Democratic-leaning political alignment and warmer annual temperature had small negative effects whose credible intervals include zero.</li>
+  </ul>
+</section>
+
+<!-- ======================================================= MODEL -->
+<section id="model">
+  <h2>The model</h2>
+  <p>For county \(i = 1,\dots,87\), with observed count \(Y_i\) and expected count \(E_i\) (supplied with the data and driven by county population):</p>
+  $$Y_i \mid \theta_i \sim \text{Poisson}(E_i\,\theta_i), \qquad \log\theta_i = \beta_0 + \beta_1 X_{1i} + \beta_2 X_{2i} + \phi_i .$$
+  <p>The random effects \(\boldsymbol\phi\) absorb residual over-dispersion and spatial dependence. I compared two priors for them:</p>
+
+  <div class="two-col">
+    <div class="box">
+      <h3>BYM2 (Riebler et al., 2016)</h3>
+      $$\boldsymbol\phi = \tfrac{1}{\sqrt{\tau}}\Big(\sqrt{1-\phi_{\text{mix}}}\,\boldsymbol\nu + \sqrt{\phi_{\text{mix}}}\,\boldsymbol\gamma_\star\Big)$$
+      <p>\(\boldsymbol\nu\) is iid noise and \(\boldsymbol\gamma_\star\) is a scaled intrinsic CAR (Besag) field on the Queen-contiguity graph. \(\tau\) is the marginal precision, and \(\phi_{\text{mix}}\in[0,1]\) is the share of variance that is spatially structured. It is a latent Gaussian model, so INLA can fit it. I used the default PC priors.</p>
+    </div>
+    <div class="box">
+      <h3>Multivariate skew-normal (Sahu et al., 2003)</h3>
+      $$\boldsymbol\phi \sim \text{SN}_n\!\big(-\sqrt{2/\pi}\,\lambda\mathbf 1_n,\; \sigma^2 I_n,\; \lambda I_n\big)$$
+      <p>Stochastic representation \(\boldsymbol\phi = \boldsymbol\mu + \lambda|\mathbf T_1| + \mathbf T_2\), with \(\mathbf T_0 = |\mathbf T_1|\) half-normal. I derived the full conditionals for \(\lambda\), \(\mathbf T_0\) (truncated normal) and \(\boldsymbol\phi\) (normal). \(\boldsymbol\beta\) is updated by random-walk MH under Laplace priors, and \(\sigma^2\) by independence MH with a mode-parameterised inverse-Gaussian proposal.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ======================================================= SIMULATION -->
+<section id="simulation">
+  <h2>Simulation study</h2>
+  <p>I simulated counts on the 87 Minnesota counties from the SN model. The truth was \(\boldsymbol\beta = (0.5, -0.5, 0.5)\), \(\lambda = 0.5\) and \(\sigma^2 = 2\), with standardised Beta(5,2) and Gamma(5,1) covariates and the real expected counts \(E_i\). I then fitted both models to the same data.</p>
+
+  <h3>BYM2 with INLA</h3>
+  <div class="fig-row">
+    <figure class="narrow"><img src="figures/sim_cases.png" alt="Map of simulated case counts by Minnesota county, log colour scale." loading="lazy"></figure>
+    <div class="table-wrap">
+      <table>
+        <caption>BYM2 estimates on simulated data (INLA)</caption>
+        <thead><tr><th>Parameter</th><th>Truth</th><th>Mean</th><th>SD</th><th>95% CrI</th></tr></thead>
+        <tbody>
+          <tr><td>Intercept \(\beta_0\)</td><td>0.5</td><td>0.499</td><td>0.005</td><td>(0.489, 0.508)</td></tr>
+          <tr><td>\(X_1\) \(\beta_1\)</td><td>−0.5</td><td>−0.581</td><td>0.155</td><td>(−0.885, −0.278)</td></tr>
+          <tr><td>\(X_2\) \(\beta_2\)</td><td>0.5</td><td>0.569</td><td>0.155</td><td>(0.265, 0.872)</td></tr>
+          <tr><td>Precision \(\tau\)</td><td>–</td><td>0.233</td><td>0.034</td><td>(0.173, 0.305)</td></tr>
+          <tr><td>Mixing \(\phi_{\text{mix}}\)</td><td>–</td><td>1.000</td><td>0.000</td><td>(1.000, 1.000)</td></tr>
+        </tbody>
+      </table>
+      <p class="small">All three fixed-effect intervals cover the truth, and the fitted counts are never more than 3 cases off. Even though the simulated random effects are not spatial, the fit collapses \(\phi_{\text{mix}}\) to 1, which is a reminder that \(\phi_{\text{mix}}\) is only weakly identified with 87 areas.</p>
+    </div>
+  </div>
+  <figure>
+    <img src="figures/sim_bym2_fit.png" alt="Four panels: map of fitted counts, histogram of count residuals between −2 and 3, map and histogram of random-effect residuals between −0.27 and 0.24." loading="lazy">
+    <figcaption>BYM2 fit to the simulated data: fitted counts and residuals for the counts and for the random effects \(\hat\phi-\phi\).</figcaption>
+  </figure>
+
+  <h3>Skew-normal model with Gibbs / Metropolis–Hastings</h3>
+  <p>I ran two chains of 600,000 iterations each, discarded the first 50% as burn-in and kept every 300th draw (1,000 per chain). Each univariate PSRF is at most 1.03 and the trace plots look stationary, so <em>by the usual diagnostics the chains have converged</em>. The problem is where they converged to:</p>
+  <div class="fig-row">
+    <div class="table-wrap">
+      <table>
+        <caption>SN posterior means (chain 1) vs truth</caption>
+        <thead><tr><th>Parameter</th><th>Truth</th><th>Posterior mean</th><th>PSRF</th></tr></thead>
+        <tbody>
+          <tr><td>\(\beta_0\)</td><td>0.5</td><td class="bad">2.486</td><td>1.029</td></tr>
+          <tr><td>\(\beta_1\)</td><td>−0.5</td><td class="bad">2.482</td><td>1.027</td></tr>
+          <tr><td>\(\beta_2\)</td><td>0.5</td><td class="bad">2.481</td><td>1.028</td></tr>
+          <tr><td>\(\lambda\)</td><td>0.5</td><td>0.502</td><td>1.000</td></tr>
+          <tr><td>\(\sigma^2\)</td><td>2</td><td class="bad">3.962</td><td>1.007</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <figure class="narrow"><img src="figures/sn_residual_boxplots.png" alt="Box plots of posterior-mean minus true values for phi and T0; both are spread widely around zero." loading="lazy"></figure>
+  </div>
+  <figure>
+    <img src="figures/sn_traces.png" alt="Trace plots and posterior densities for beta0, beta1, beta2, lambda and sigma squared for two chains; the beta chains sit near 2.5, far from the dashed true values." loading="lazy">
+    <figcaption>Thinned trace plots and marginal posterior densities for both chains. Dashed lines mark the true values. All three \(\beta\)'s pile up near 2.5, and \(\lambda\) is recovered only because its posterior is close to its informative \(N(0.5, 0.5)\) prior.</figcaption>
+  </figure>
+  <div class="fig-row">
+    <figure class="narrow"><img src="figures/sn_fitted_vs_sim.png" alt="Log-log scatter of fitted versus simulated counts for the SN model; points lie far below and uncorrelated with the line of perfect fit." loading="lazy"></figure>
+    <div>
+      <p>The posterior-mean random effects are essentially uncorrelated with the true ones (\(r = -0.14\) for \(\boldsymbol\phi\), \(r = 0.01\) for \(\mathbf T_0\)), and the implied fitted counts bear no relation to the data.</p>
+      <p>The likely causes are that the Poisson likelihood cannot absorb this much over-dispersion, so the log-likelihood underflows and overflows. Also, \(\beta_0\) is poorly identified against the SN location term \(-\sqrt{2/\pi}\lambda\) and the offset. Because of this, CPO, LPML, DIC and WAIC could not be computed reliably, and the SN model was <strong>not taken forward</strong> to the real data.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ======================================================= ESDA -->
+<section id="esda">
+  <h2>Minnesota, 2020: exploratory spatial analysis</h2>
+  <p>The data are total 2020 COVID-19 cases for Minnesota's 87 counties, with covariates following Johnson et al. (2021): the CDC/ATSDR <strong>Social Vulnerability Index</strong> (SVI), mean <strong>2 m temperature</strong> (NLDAS) and the 2020 <strong>DFL–Republican vote margin</strong> as a proxy for compliance with public-health measures.</p>
+  <figure class="wide">
+    <img src="figures/mn_pop_cases_sir.png" alt="Three maps of Minnesota: population, observed cases and SIR. Population and cases both peak in the Twin Cities; the SIR is highest in the south-west and lowest in the north-east." loading="lazy">
+    <figcaption>Raw case counts mostly reproduce the population map. The <strong>standardised incidence ratio</strong> \(\text{SIR}_i = Y_i/E_i\) removes the population effect and shows where incidence is higher or lower than expected. It ranges from 0.32 (Cook) to 2.66 (Nobles).</figcaption>
+  </figure>
+  <figure class="wide">
+    <img src="figures/mn_covariates.png" alt="Three maps of covariates: political margin, social vulnerability index and mean temperature." loading="lazy">
+    <figcaption>Covariates. Both models use SVI. Model 1 adds political margin and Model 2 adds temperature. All covariates are standardised before fitting.</figcaption>
+  </figure>
+
+  <h3>Global Moran's I</h3>
+  <p>Spatial weights are row-standardised Queen contiguity: each county has between 1 and 9 neighbours, 5.1 on average. For the variable \(z_i = \text{SIR}_i\):</p>
+  $$I = \frac{n}{\sum_{i\ne j} w_{ij}}\;\frac{\sum_{i\ne j} w_{ij}(z_i-\bar z)(z_j-\bar z)}{\sum_i (z_i-\bar z)^2}, \qquad \mathbb E[I] = -\tfrac{1}{n-1} = -0.0116 .$$
+  <div class="fig-row">
+    <div class="table-wrap">
+      <table>
+        <caption>Tests of global spatial autocorrelation in the SIR</caption>
+        <thead><tr><th>Test</th><th>Statistic</th><th>p-value</th></tr></thead>
+        <tbody>
+          <tr><td>Moran's I, randomisation</td><td>I = 0.375, z = 5.82</td><td>2.9 × 10<sup>−9</sup></td></tr>
+          <tr><td>Monte Carlo, 9,999 permutations</td><td>I = 0.375</td><td>0.0001</td></tr>
+          <tr><td>Empirical-Bayes index (Assunção &amp; Reis)</td><td>EBI = 0.374</td><td>0.0001</td></tr>
+        </tbody>
+      </table>
+      <p class="small">The SIR has excess kurtosis (6.9), so I report the randomisation variance and a permutation test instead of relying on normality. The empirical-Bayes index shrinks each SIR according to its county's population, which guards against unstable rates in small counties. It agrees closely.</p>
+    </div>
+    <figure><img src="figures/moran_mc.png" alt="Histogram of 9,999 permuted Moran's I values centred near zero, with the observed value 0.375 far to the right." loading="lazy"></figure>
+  </div>
+
+  <h3>Local Moran's I (LISA)</h3>
+  <p>The local statistic \(I_i = \dfrac{(z_i-\bar z)\sum_j w_{ij}(z_j-\bar z)}{\sum_k (z_k-\bar z)^2/n}\) splits the global value into one contribution per county. I classify each county by the quadrant of the Moran scatter plot it falls in (two-sided \(p &lt; 0.05\)):</p>
+  <figure>
+    <img src="figures/moran_scatter_sir.png" alt="Moran scatter plot of standardised SIR against its spatial lag with regression slope 0.375; significant high-high counties are in red at upper right, low-low counties in blue at lower left; Hennepin and Ramsey sit near the origin." loading="lazy">
+    <figcaption>Moran scatter plot of the standardised SIR. The slope of the fitted line is Moran's I. Hennepin and Ramsey sit close to the centre: their SIRs (1.15 and 1.13) are slightly <em>below</em> the state mean of 1.28.</figcaption>
+  </figure>
+  <figure class="wide">
+    <img src="figures/lisa_compare.png" alt="Two LISA cluster maps side by side. Left, based on raw counts: a high-high cluster of nine Twin Cities metro counties. Right, based on SIR: a high-high cluster of eleven south-western and west-central counties and a low-low cluster of five north-eastern counties." loading="lazy">
+    <figcaption><strong>Left:</strong> the original report's LISA on raw counts, which picks out the nine most populous metro counties because they have the most cases. <strong>Right:</strong> the corrected analysis on the SIR.</figcaption>
+  </figure>
+  <div class="two-col">
+    <div class="box">
+      <h3>High–High (11 counties)</h3>
+      <p>Nobles (SIR 2.66), Rock (1.80), Stearns (1.78), Cottonwood (1.77), Chippewa (1.75), Pipestone (1.57), Murray (1.49), Yellow Medicine (1.47), Redwood (1.41), Meeker (1.34), Jackson (1.30).</p>
+      <p class="small">Mostly rural south-western and west-central counties. Several of them had large outbreaks linked to meat-processing plants in spring 2020. That context is outside the model, but it matches the location of the cluster.</p>
+    </div>
+    <div class="box">
+      <h3>Low–Low (5 counties)</h3>
+      <p>Lake (0.85), Koochiching (0.71), Itasca (0.98), Beltrami (1.03), St. Louis (1.03). Mower (1.38) is a High–Low outlier.</p>
+      <p class="small">The forested Arrowhead and northern lake country. These counties have low SIRs and are surrounded by others with low SIRs.</p>
+    </div>
+  </div>
+  <p class="small">LISA p-values are not adjusted for testing 87 counties at once. After a Benjamini–Hochberg FDR correction, only Rock, Murray and Jackson in the south-west corner stay significant. I therefore read the cluster map as exploratory. The global test above is the confirmatory result.</p>
+</section>
+
+<!-- ======================================================= BYM2 -->
+<section id="bym2">
+  <h2>BYM2 on the COVID-19 data</h2>
+  <p>Strong spatial autocorrelation in the SIR is what justifies a spatially structured random effect, so I fitted the BYM2 GLMM with INLA using two covariate sets.</p>
+  <div class="table-wrap">
+    <table class="wide-table">
+      <caption>Posterior summaries (scaled covariates; RR = relative risk per 1 SD increase)</caption>
+      <thead>
+        <tr><th rowspan="2">Parameter</th><th colspan="3" class="grp">Model 1: Margin + SVI</th><th colspan="3" class="grp">Model 2: Temp + SVI</th></tr>
+        <tr><th>Mean</th><th>95% CrI</th><th>RR</th><th>Mean</th><th>95% CrI</th><th>RR</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>Intercept \(\beta_0\)</td><td>0.220</td><td>(0.200, 0.241)</td><td>1.246</td><td>0.220</td><td>(0.201, 0.239)</td><td>1.246</td></tr>
+        <tr><td>Margin / Temp \(\beta_1\)</td><td>−0.039</td><td>(−0.088, 0.009)</td><td>0.961</td><td>−0.023</td><td>(−0.058, 0.012)</td><td>0.977</td></tr>
+        <tr class="hl"><td>SVI \(\beta_2\)</td><td>0.068</td><td>(0.029, 0.107)</td><td>1.071</td><td>0.057</td><td>(0.019, 0.094)</td><td>1.058</td></tr>
+        <tr><td>Precision \(\tau\)</td><td>21.19</td><td>(14.05, 30.04)</td><td>–</td><td>20.51</td><td>(13.82, 28.71)</td><td>–</td></tr>
+        <tr><td>Mixing \(\phi_{\text{mix}}\)</td><td>0.830</td><td>(0.495, 0.984)</td><td>–</td><td>0.860</td><td>(0.559, 0.988)</td><td>–</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>A one-SD increase in social vulnerability multiplies the relative risk by about 1.07 (Model 1) or 1.06 (Model 2), and both intervals exclude zero. Political margin and temperature both point toward lower risk, but their intervals include zero. \(\phi_{\text{mix}} \approx 0.83\text{–}0.86\) says that most of the residual between-county variation is spatially structured, which matches the clustering found above.</p>
+
+  <figure class="wide">
+    <img src="figures/bym2_decomposition.png" alt="Three diverging maps: the total BYM2 random effect, its structured Besag component (smooth, high in the south-west) and its unstructured iid component (patchy)." loading="lazy">
+    <figcaption>Model 1 random effect \(\phi\) split into its spatially structured part \(\gamma_\star\) and its unstructured part \(\nu\). The structured part is highest in the same south-western cluster that LISA found.</figcaption>
+  </figure>
+  <figure>
+    <img src="figures/bym2_fit.png" alt="Four maps: predicted cases, posterior SD of predictions, residuals between −15 and 15 cases, and smoothed relative risk which is highest in Nobles County." loading="lazy">
+    <figcaption>Model 1 predictions. Residuals are at most 15 cases (4.6 on average) against county totals of up to 86,000. The smoothed relative risk is highest in Nobles (2.66), Kandiyohi (2.07), Lyon (1.81), Rock (1.79) and Stearns (1.78).</figcaption>
+  </figure>
+
+  <div class="fig-row">
+    <div class="table-wrap">
+      <table>
+        <caption>Model comparison</caption>
+        <thead><tr><th>Criterion</th><th>Model 1</th><th>Model 2</th></tr></thead>
+        <tbody>
+          <tr><td>LPML (higher is better)</td><td>−578.74</td><td><strong>−577.29</strong></td></tr>
+          <tr><td>DIC</td><td>989.12</td><td><strong>989.01</strong></td></tr>
+          <tr><td>DIC effective parameters</td><td>84.68</td><td>84.69</td></tr>
+          <tr><td>WAIC</td><td>965.96</td><td><strong>965.64</strong></td></tr>
+          <tr><td>WAIC effective parameters</td><td>44.29</td><td>44.16</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div>
+      <p>Model 2 (Temp + SVI) comes out marginally ahead on all three criteria, but the differences are far too small to prefer one model over the other. The DIC effective number of parameters (≈ 85 for 87 counties) shows the random effect is close to saturating the data. That is typical for areal Poisson models with large counts, and it is the reason the fitted values track the observed counts so closely.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ======================================================= CONCLUSIONS -->
+<section id="conclusions">
+  <h2>Conclusions</h2>
+  <ul class="findings">
+    <li><strong>Practicality matters.</strong> BYM2 with INLA is fast, robust and available off the shelf. A hand-built MCMC for a GLMM with multivariate SN random effects was numerically fragile, needed strongly informative priors, and still converged to the wrong values. The SN model is still appealing for skewed random effects, but it needs a more careful implementation, for example a negative-binomial likelihood for over-dispersion, or HMC.</li>
+    <li><strong>Map rates, not counts.</strong> 2020 COVID-19 relative risk in Minnesota was highest in rural south-western and west-central counties and lowest in the north-east. The metro counties had the most cases only because they have the most people.</li>
+    <li><strong>Social vulnerability is associated with higher risk</strong> under both covariate sets. Political alignment and annual-average temperature effects are uncertain at county level. A spatio-temporal model covering several states would be needed to resolve them.</li>
+  </ul>
+</section>
+
+</main>
+
+<footer>
+  <div class="wrap">
+    <p><strong>Reproducibility.</strong> Every figure and number on this page is produced by <code>analysis/build_site_figures.R</code> from the saved data: the Minnesota county data, the simulated data set, the saved INLA fit and the two thinned SN-MCMC chains. Software: R, INLA, spdep, sf, coda, ggplot2.</p>
+    <p><strong>Key references.</strong> Besag, York &amp; Mollié (1991); Riebler et al. (2016); Simpson et al. (2017); Sahu, Dey &amp; Branco (2003); Prates et al. (2012); Rue, Martino &amp; Chopin (2009); Anselin (1995); Assunção &amp; Reis (1999); Johnson et al. (2021); Moraga (2023).</p>
+    <p class="small">© 2024 Ethan-Jöhl Smith. Abridged from the WST795 research report, University of Pretoria.</p>
+  </div>
+</footer>
+</body>
+</html>
